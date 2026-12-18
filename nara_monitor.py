@@ -22,13 +22,18 @@ SERVICE_KEY = os.getenv("G2B_SERVICE_KEY", "").strip()
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
-LOOKBACK_MINUTES = int(os.getenv("LOOKBACK_MINUTES", "180"))
+# 조회 범위(분): 24시간(1440분).
+# GitHub App에 workflows 쓰기 권한이 없어 워크플로 파일의 env 줄
+# (LOOKBACK_MINUTES: 180)을 아직 고치지 못했으므로, 남아 있는 예전
+# 환경변수에 덜이지 않도록 새 이름 NARA_LOOKBACK_MINUTES 로 읽는다.
+LOOKBACK_MINUTES = int(os.getenv("NARA_LOOKBACK_MINUTES", "1440"))
 SEEN_FILE = Path("seen_ids.json")
 
 TIMEOUT = 35
 RETRIES = 3
 PAGE_SIZE = 100
-MAX_PAGES = 10
+# 24시간 조회 시 하루 1,000건 이상 쌓일 수 있어 최대 3,000건(30페이지)까지 넘긴다.
+MAX_PAGES = 30
 MAX_SEEN = 20000
 
 # ==========================================
@@ -61,14 +66,51 @@ FIELD_KEYWORDS = [
 ]
 
 # 명백히 관련성이 낮은 공고를 제외
+# (scheduled-actions/📢-나라장터-사전규격-알림/action.md 의 사용자 제외 기준과 동기화)
+# normalize_key 가 공백을 제거하므로 띄어쓰기 변형("폐기물 처리" / "폐기물처리" 등)은
+# 한 항목으로 함께 걸린다.
 EXCLUDE_KEYWORDS = [
+    # 기존 유지보수·임차 제외
     "전산장비 유지보수",
     "정보시스템 유지보수",
     "홈페이지 유지보수",
     "소방시설 점검",
     "승강기 유지보수",
     "복사기 임차",
-    "프린터 임차"
+    "프린터 임차",
+    # 감리용역
+    "감리",
+    # 건설폐기물 / 폐기물 처리 용역
+    "건설폐기물",
+    "폐기물처리",
+    # 안전점검 수행기관 지정 공고
+    "안전점검 수행기관",
+    # 환경정비 용역
+    "환경정비",
+    # 출퇴근차량·임차용역
+    "출퇴근차량",
+    "임차용역",
+    "차량 임차",
+    # 지역역량강화용역
+    "지역역량강화",
+    # 통신기기 교체
+    "통신기기 교체",
+    # 유지관리 용역
+    "유지관리",
+    # 유동광고물 정비용역
+    "유동광고물",
+    # 장비제조산업
+    "장비제조산업",
+    # 공공시설물 디자인 개선
+    "공공시설물 디자인 개선",
+    # 교육 콘텐츠 개발
+    "교육 콘텐츠 개발"
+]
+
+# 제외 키워드에 걸리더라도 정상 도시계획 용역이 오탐으로 빠지지 않게 예외 처리할 표현.
+# 예: "도시환경정비사업"(도시정비법상 정비사업)은 "환경정비" 제외 대상이 아니다.
+EXCLUDE_EXCEPTIONS = [
+    "도시환경정비"
 ]
 
 # ==========================================
@@ -135,6 +177,21 @@ def normalize_key(value):
     return re.sub(r"\s+", "", clean_text(value)).lower()
 
 
+def is_excluded(normalized):
+    """정규화된 제목이 제외 키워드에 걸리는지 판정한다."""
+    text = normalized
+
+    for exception in EXCLUDE_EXCEPTIONS:
+        text = text.replace(
+            normalize_key(exception), ""
+        )
+
+    return any(
+        normalize_key(k) in text
+        for k in EXCLUDE_KEYWORDS
+    )
+
+
 def is_relevant(title):
     normalized = normalize_key(title)
 
@@ -151,10 +208,7 @@ def is_relevant(title):
         for k in FIELD_KEYWORDS
     )
 
-    excluded = any(
-        normalize_key(k) in normalized
-        for k in EXCLUDE_KEYWORDS
-    )
+    excluded = is_excluded(normalized)
 
     return first_pass and second_pass and not excluded
 
@@ -618,7 +672,10 @@ def main():
     log("=" * 65)
     log("[시작] 나라장터 용역 모니터링")
     log(f"[현재시간] {now_kst().isoformat()}")
-    log(f"[조회범위] 최근 {LOOKBACK_MINUTES}분")
+    log(
+        f"[조회범위] 최근 {LOOKBACK_MINUTES}분 "
+        f"(최대 {MAX_PAGES}페이지 × {PAGE_SIZE}건)"
+    )
 
     if not SERVICE_KEY:
         raise RuntimeError(
