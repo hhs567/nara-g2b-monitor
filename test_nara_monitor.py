@@ -1,6 +1,54 @@
 import unittest
 
-from nara_monitor import is_excluded, is_relevant, normalize_key
+from nara_monitor import (
+    is_excluded,
+    is_relevant,
+    mask_keyword_noise,
+    normalize_key,
+)
+
+
+class TestKeywordNoiseMasking(unittest.TestCase):
+    """단어 안에 다른 키워드 글자가 우연히 겹치는 "가짜 일치"를 지우는지 확인한다."""
+
+    MASKED_TITLES = [
+        # 인재개발원·인재개발 안의 "재개발"·"개발"
+        ("2027~2028년도 경상북도인재개발원 구내식당 조리보조 위탁용역", "재개발"),
+        ("충청남도인재개발원 청사 청소 용역", "인재개발"),
+        # 교재·소재 개발 안의 "...재개발"
+        ("초 중등 재외동포용 한국어 교재 개발을 위한 교육과정 연구", "교재개발"),
+        ("신소재 개발 사업화 타당성 검토 용역", "소재개발"),
+        # 다른 뜻의 동형어·복합어
+        ("구상권 행사 법률 검토 용역", "구상권"),
+        ("구상나무 식재 공원 조성사업", "구상나무"),
+        ("재생에너지 보급사업 입지 분석 용역", "재생에너지"),
+        ("재생골재 야적장 입지 분석 용역", "재생골재"),
+        ("조사료 재배단지 입지 분석 용역", "조사료"),
+        ("도시가스 공급시설 정비 용역", "도시가스"),
+        ("취약계층 도시락 배달 실태 조사 용역", "도시락"),
+        ("도로명주소 안내판 정비 용역", "도로명주소"),
+        ("정밀발효 기술 기반 합성생물학 산업화 타당성 연구용역", "산업화"),
+        ("방수 조성물 생산시설 입지 분석 용역", "조성물"),
+    ]
+
+    def test_noise_words_are_masked(self):
+        for title, noise in self.MASKED_TITLES:
+            with self.subTest(title=title):
+                masked = mask_keyword_noise(normalize_key(title))
+                self.assertNotIn(noise, masked)
+                self.assertIn("□", masked)
+
+    def test_genuine_planning_words_are_not_masked(self):
+        for title in [
+            "○○지구 주택재개발정비사업 정비계획 수립 용역",
+            "우두동 도시개발사업 개발계획수립 및 기본실시설계용역",
+            "도시재생활성화계획 수립 및 후보지 조사 용역",
+            "도시재생산업 활성화 지원 조사 용역",
+            "○○ 도시계획시설(도로) 결정 변경 실시설계용역",
+        ]:
+            with self.subTest(title=title):
+                normalized = normalize_key(title)
+                self.assertEqual(mask_keyword_noise(normalized), normalized)
 
 
 class TestIsExcluded(unittest.TestCase):
@@ -106,6 +154,12 @@ class TestIsRelevant(unittest.TestCase):
         "OO 도시계획시설(도로) 결정 변경 실시설계용역",
         "도시정비사업 정비계획 수립 용역",
         "도시재생활성화계획 수립 및 후보지 조사 용역",
+        # 마스킹 도입 뒤에도 정상 용역은 그대로 통과해야 한다
+        "OO지구 주택재개발사업 정비계획 수립 및 정비구역 지정 용역",
+        "경상북도인재개발원 주변 도시계획도로 개설 기본 및 실시설계 용역",
+        "도시재생사업으로서 재생에너지 활용 계획 수립 용역",
+        "도시재생산업 육성 기본계획 수립 용역",
+        "○○지구 도시개발사업 교통성검토 및 교통영향평가용역",
     ]
 
     IRRELEVANT_TITLES = [
@@ -125,6 +179,19 @@ class TestIsRelevant(unittest.TestCase):
         "도시개발 건설폐기물 처리 계획 용역",
         "하수도정비 중점관리지역(센텀배수분구) 정비사업 감독권한대행 등 건설사업관리용역",
         "구지, 현풍, 다사지역 노후관로 정비사업 폐기물 운반 및 처리 용역",
+        # 단어 안에 다른 키워드 글자가 겹쳐 걸리는 오탐 (기관명·일반어)
+        "2027~2028년도 경상북도인재개발원 구내식당 조리보조 위탁용역",
+        "충청남도인재개발원 청사 청소 용역",
+        "초 중등 재외동포용 한국어 교재 개발을 위한 교육과정 연구",
+        "신소재 개발 사업화 타당성 검토 용역",
+        "재생에너지 보급사업 입지 분석 용역",
+        "재생골재 야적장 입지 분석 용역",
+        "조사료 재배단지 입지 분석 용역",
+        "도시가스 공급시설 정비 용역",
+        "취약계층 도시락 배달 실태 조사 용역",
+        "도로명주소 안내판 정비 용역",
+        "정밀발효 기술 기반 합성생물학 산업화 타당성 연구용역",
+        "방수 조성물 생산시설 입지 분석 용역",
     ]
 
     def test_relevant(self):

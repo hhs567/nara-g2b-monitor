@@ -108,6 +108,52 @@ EXCLUDE_KEYWORDS = [
     "교육 콘텐츠 개발"
 ]
 
+# 키워드 부분 문자열이 다른 단어·기관명 안에 우연히 겹쳐 생기는 오탐("가짜 일치")을 막기 위한 표현.
+# 키워드 1차·2차 판정 전에 이 표현들을 자리표시자(MASK_CHAR)로 바꿔 지운다.
+# 예) "경상북도인재개발원 구내식당 조리보조 위탁용역"의 "인재개발" 안에 있는
+#     "재개발"(FIELD_KEYWORDS)·"개발"(KEYWORDS)이 도시정비·개발 공고로 잘못 걸림.
+#     "교재개발"·"소재개발"의 "...재개발", "재생에너지"의 "재생", "조사료"의 "조사"도 같은 유형.
+# 스스로가 도시계획·건설 분야 뜻을 가진 말(도시개발, 도시재생, 재개발사업, 정비사업 등)은 넣지 않는다.
+# 제외(exclude) 판정은 원래 제목 그대로 하므로 여기에 넣지 않아도 된다.
+KEYWORD_NOISE_WORDS = [
+    # 기관명·"~재 + 개발" 복합어: 안에 "재개발"이 우연히 들어감
+    "인재개발원",
+    "인재개발",
+    "교재개발",
+    "소재개발",
+    "자재개발",
+    "골재개발",
+    # "구상"이 다른 뜻(구상권·구상금·구상나무)으로 쓰인 경우
+    "구상권",
+    "구상금",
+    "구상나무",
+    # "재생"이 재활용·신재생에너지 뜻으로 쓰인 경우 (도시재생과 무관)
+    "재생에너지",
+    "재생골재",
+    "재생아스콘",
+    "재생토너",
+    "재생용지",
+    "재생플라스틱",
+    "재생섬유",
+    "재생타이어",
+    "재생잉크",
+    # "조사"가 사료 뜻(조사료)으로 쓰인 경우
+    "조사료",
+    # "도시"가 "도시가스"·"도시락" 안에 들어간 경우
+    "도시가스",
+    "도시락",
+    # "도로"가 주소·안내판(도로명) 뜻으로 쓰인 경우
+    "도로명주소",
+    "도로명판",
+    # "산업"이 "산업화"(다른 분야의 상품화·양산)로 쓰인 경우
+    "산업화",
+    # "조성"이 재료의 성분(조성물) 뜻으로 쓰인 경우
+    "조성물",
+]
+
+# 마스킹 자리표시자: 어떤 키워드에도 걸리지 않고, 앞뒤 글자가 붙어 새 키워드를 만들지 않는다.
+MASK_CHAR = "□"
+
 # 제외 키워드에 걸리더라도 정상 도시계획 용역이 오탐으로 빠지지 않게 예외 처리할 표현.
 # 예: "도시환경정비사업"(도시정비법상 정비사업)은 "환경정비" 제외 대상이 아니다.
 EXCLUDE_EXCEPTIONS = [
@@ -184,6 +230,14 @@ def normalize_key(value):
     return re.sub(r"\s+", "", clean_text(value)).lower()
 
 
+# 긴 표현부터 먼저 지워야 "인재개발원" → "인재개발"처럼 겹쳐 지워지지 않는다.
+NOISE_WORDS_NORMALIZED = sorted(
+    {normalize_key(w) for w in KEYWORD_NOISE_WORDS},
+    key=len,
+    reverse=True,
+)
+
+
 def is_excluded(normalized):
     """정규화된 제목이 제외 키워드에 걸리는지 판정한다."""
     text = normalized
@@ -202,19 +256,31 @@ def is_excluded(normalized):
     )
 
 
+def mask_keyword_noise(normalized):
+    """키워드 판정 전에 우연한 부분 문자열 일치를 만드는 표현을 지운다."""
+    text = normalized
+
+    for word in NOISE_WORDS_NORMALIZED:
+        text = text.replace(word, MASK_CHAR)
+
+    return text
+
+
 def is_relevant(title):
     normalized = normalize_key(title)
 
     if not normalized:
         return False
 
+    searchable = mask_keyword_noise(normalized)
+
     first_pass = any(
-        normalize_key(k) in normalized
+        normalize_key(k) in searchable
         for k in KEYWORDS
     )
 
     second_pass = any(
-        normalize_key(k) in normalized
+        normalize_key(k) in searchable
         for k in FIELD_KEYWORDS
     )
 
