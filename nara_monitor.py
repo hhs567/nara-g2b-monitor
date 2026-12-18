@@ -78,8 +78,9 @@ EXCLUDE_KEYWORDS = [
     "승강기 유지보수",
     "복사기 임차",
     "프린터 임차",
-    # 감리용역
+    # 감리용역 (건설사업관리용역은 감리의 공식 명칭으로 함께 제외)
     "감리",
+    "건설사업관리",
     # 건설폐기물 / 폐기물 처리 용역
     "건설폐기물",
     "폐기물처리",
@@ -111,6 +112,12 @@ EXCLUDE_KEYWORDS = [
 # 예: "도시환경정비사업"(도시정비법상 정비사업)은 "환경정비" 제외 대상이 아니다.
 EXCLUDE_EXCEPTIONS = [
     "도시환경정비"
+]
+
+# 단어가 떨어져 있어 단순 부분 문자열로는 걸리지 않는 제외 유형 (정규화된 제목 기준)
+EXCLUDE_PATTERNS = [
+    # "폐기물 운반 및 처리 용역", "임목폐기물 운반 및 처리" 등
+    r"폐기물.{0,10}처리"
 ]
 
 # ==========================================
@@ -185,6 +192,9 @@ def is_excluded(normalized):
         text = text.replace(
             normalize_key(exception), ""
         )
+
+    if any(re.search(p, text) for p in EXCLUDE_PATTERNS):
+        return True
 
     return any(
         normalize_key(k) in text
