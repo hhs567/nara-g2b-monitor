@@ -160,6 +160,15 @@ EXCLUDE_EXCEPTIONS = [
     "도시환경정비"
 ]
 
+# 사전규격에만 적용하는 제외 유형 (사용자 요청: "사전규격중에 전략 및 환경영향평가 제외해죠")
+# normalize_key 가 공백을 지우므로 "환경 영향 평가", "전략 및 환경영향평가",
+# "전략·환경영향평가", "소규모 환경영향평가" 모두 "환경영향평가" 로 걸린다.
+# 발주계획·입찰공고에는 적용하지 않는다.
+PRESPEC_EXCLUDE_KEYWORDS = [
+    "전략환경영향평가",
+    "환경영향평가",
+]
+
 # 단어가 떨어져 있어 단순 부분 문자열로는 걸리지 않는 제외 유형 (정규화된 제목 기준)
 EXCLUDE_PATTERNS = [
     # "폐기물 운반 및 처리 용역", "임목폐기물 운반 및 처리" 등
@@ -238,8 +247,11 @@ NOISE_WORDS_NORMALIZED = sorted(
 )
 
 
-def is_excluded(normalized):
-    """정규화된 제목이 제외 키워드에 걸리는지 판정한다."""
+def is_excluded(normalized, category=None):
+    """정규화된 제목이 제외 키워드에 걸리는지 판정한다.
+
+    category 가 "사전규격" 이면 사전규격 전용 제외 유형(전략·환경영향평가)도 적용한다.
+    """
     text = normalized
 
     for exception in EXCLUDE_EXCEPTIONS:
@@ -248,6 +260,12 @@ def is_excluded(normalized):
         )
 
     if any(re.search(p, text) for p in EXCLUDE_PATTERNS):
+        return True
+
+    if category == "사전규격" and any(
+        normalize_key(k) in text
+        for k in PRESPEC_EXCLUDE_KEYWORDS
+    ):
         return True
 
     return any(
@@ -266,7 +284,7 @@ def mask_keyword_noise(normalized):
     return text
 
 
-def is_relevant(title):
+def is_relevant(title, category=None):
     normalized = normalize_key(title)
 
     if not normalized:
@@ -284,7 +302,7 @@ def is_relevant(title):
         for k in FIELD_KEYWORDS
     )
 
-    excluded = is_excluded(normalized)
+    excluded = is_excluded(normalized, category=category)
 
     return first_pass and second_pass and not excluded
 
@@ -800,7 +818,7 @@ def main():
             for item in items:
                 notice = make_notice(category, item)
 
-                if notice and is_relevant(notice["title"]):
+                if notice and is_relevant(notice["title"], category):
                     all_notices.append(notice)
                     matched += 1
 

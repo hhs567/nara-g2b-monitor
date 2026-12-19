@@ -205,5 +205,73 @@ class TestIsRelevant(unittest.TestCase):
                 self.assertFalse(is_relevant(title), title)
 
 
+class TestPrespecEnvironmentalImpactExclusion(unittest.TestCase):
+    """사전규격에만 전략·환경영향평가 제외를 적용한다."""
+
+    PRESPEC_EIA_TITLES = [
+        "중산간도로 확장사업(봉개~와산) 전략 및 환경영향평가용역(사업수행 능력평가)",
+        "○○ 도시개발사업 전략환경영향평가 용역",
+        "○○ 도시개발사업 환경영향평가 용역",
+        "○○ 도시개발사업 소규모 환경영향평가 용역",
+        "○○ 도시계획시설(공원) 조성사업 전략 및 환경영향평가 용역",
+        "○○ 도시관리계획 전략·환경영향평가 용역",
+        "○○ 도시개발사업 환경 영향 평가 용역",
+        "○○ 도시개발사업 전략 환경 영향 평가 용역",
+    ]
+
+    PRESPEC_NORMAL_TITLES = [
+        "우두동 도시개발사업 개발계획수립 및 기본실시설계용역",
+        "OO지구 도시환경정비사업 정비계획 수립 및 정비구역 지정 용역",
+        "철원군 생활밀착형 도시재생 스마트기술 지원사업",
+        "OO 도시기본계획 수립 용역",
+        "도시재생활성화계획 수립 및 후보지 조사 용역",
+        "○○지구 도시개발사업 교통성검토 및 교통영향평가용역",
+        "도시계획도로 개설사업 재해영향평가 용역",
+    ]
+
+    def test_prespec_excludes_eia(self):
+        for title in self.PRESPEC_EIA_TITLES:
+            with self.subTest(title=title):
+                self.assertTrue(
+                    is_excluded(normalize_key(title), "사전규격"),
+                    f"사전규격 제외 대상: {title}",
+                )
+                self.assertFalse(
+                    is_relevant(title, "사전규격"),
+                    f"사전규격 알림 대상이 아님: {title}",
+                )
+
+    def test_prespec_keeps_normal(self):
+        for title in self.PRESPEC_NORMAL_TITLES:
+            with self.subTest(title=title):
+                self.assertFalse(
+                    is_excluded(normalize_key(title), "사전규격"),
+                    f"사전규격에서 제외되면 안 됨: {title}",
+                )
+                self.assertTrue(
+                    is_relevant(title, "사전규격"),
+                    f"사전규격 알림 대상: {title}",
+                )
+
+    def test_other_categories_unchanged(self):
+        for category in ("발주계획", "입찰공고"):
+            for title in self.PRESPEC_EIA_TITLES:
+                with self.subTest(category=category, title=title):
+                    self.assertFalse(
+                        is_excluded(normalize_key(title), category),
+                        f"{category}에는 사전규격 전용 제외를 적용하지 않음: {title}",
+                    )
+                    self.assertTrue(
+                        is_relevant(title, category),
+                        f"{category} 판정은 그대로: {title}",
+                    )
+
+    def test_category_default_unchanged(self):
+        for title in self.PRESPEC_EIA_TITLES:
+            with self.subTest(title=title):
+                self.assertFalse(is_excluded(normalize_key(title)))
+                self.assertTrue(is_relevant(title))
+
+
 if __name__ == "__main__":
     unittest.main()
