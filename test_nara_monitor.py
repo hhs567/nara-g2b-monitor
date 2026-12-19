@@ -205,10 +205,11 @@ class TestIsRelevant(unittest.TestCase):
                 self.assertFalse(is_relevant(title), title)
 
 
-class TestPrespecEnvironmentalImpactExclusion(unittest.TestCase):
-    """사전규격에만 전략·환경영향평가 제외를 적용한다."""
+class TestPrespecImpactAssessmentExclusion(unittest.TestCase):
+    """사전규격에만 전략·환경·교통·재해영향평가 제외를 적용한다."""
 
-    PRESPEC_EIA_TITLES = [
+    PRESPEC_IMPACT_TITLES = [
+        # 전략·환경영향평가
         "중산간도로 확장사업(봉개~와산) 전략 및 환경영향평가용역(사업수행 능력평가)",
         "○○ 도시개발사업 전략환경영향평가 용역",
         "○○ 도시개발사업 환경영향평가 용역",
@@ -217,6 +218,20 @@ class TestPrespecEnvironmentalImpactExclusion(unittest.TestCase):
         "○○ 도시관리계획 전략·환경영향평가 용역",
         "○○ 도시개발사업 환경 영향 평가 용역",
         "○○ 도시개발사업 전략 환경 영향 평가 용역",
+        # 교통영향평가
+        "○○지구 도시개발사업 교통성검토 및 교통영향평가용역",
+        "○○ 도시개발사업 교통영향평가 용역",
+        "○○ 도시개발사업 교통 영향 평가 용역",
+        "○○ 도시계획도로 개설사업 교통영향평가 용역",
+        # 재해영향평가
+        "도시계획도로 개설사업 재해영향평가 용역",
+        "○○ 도시개발사업 재해영향평가 용역",
+        "○○ 도시개발사업 재해 영향 평가 용역",
+        "○○ 도시개발사업 소규모 재해영향평가 용역",
+        # 교통·재해가 함께 들어간 제목
+        "○○ 도시개발사업 교통및재해영향평가 용역",
+        "○○ 도시개발사업 교통·재해영향평가 용역",
+        "○○ 도시개발사업 교통 및 재해 영향 평가 용역",
     ]
 
     PRESPEC_NORMAL_TITLES = [
@@ -225,12 +240,16 @@ class TestPrespecEnvironmentalImpactExclusion(unittest.TestCase):
         "철원군 생활밀착형 도시재생 스마트기술 지원사업",
         "OO 도시기본계획 수립 용역",
         "도시재생활성화계획 수립 및 후보지 조사 용역",
-        "○○지구 도시개발사업 교통성검토 및 교통영향평가용역",
-        "도시계획도로 개설사업 재해영향평가 용역",
+        # "교통"·"재해"가 들어가도 영향평가가 아니면 그대로 알림 대상
+        "○○ 도시교통계획 수립 용역",
+        "○○지구 도시개발사업 교통개선계획 수립 용역",
+        "○○ 도시계획도로 재해예방사업 기본 및 실시설계 용역",
+        "○○ 도시재난 재해예방 종합계획 수립 용역",
+        "○○ 도시계획 수립 용역",
     ]
 
-    def test_prespec_excludes_eia(self):
-        for title in self.PRESPEC_EIA_TITLES:
+    def test_prespec_excludes_impact_assessments(self):
+        for title in self.PRESPEC_IMPACT_TITLES:
             with self.subTest(title=title):
                 self.assertTrue(
                     is_excluded(normalize_key(title), "사전규격"),
@@ -255,7 +274,7 @@ class TestPrespecEnvironmentalImpactExclusion(unittest.TestCase):
 
     def test_other_categories_unchanged(self):
         for category in ("발주계획", "입찰공고"):
-            for title in self.PRESPEC_EIA_TITLES:
+            for title in self.PRESPEC_IMPACT_TITLES:
                 with self.subTest(category=category, title=title):
                     self.assertFalse(
                         is_excluded(normalize_key(title), category),
@@ -267,7 +286,7 @@ class TestPrespecEnvironmentalImpactExclusion(unittest.TestCase):
                     )
 
     def test_category_default_unchanged(self):
-        for title in self.PRESPEC_EIA_TITLES:
+        for title in self.PRESPEC_IMPACT_TITLES:
             with self.subTest(title=title):
                 self.assertFalse(is_excluded(normalize_key(title)))
                 self.assertTrue(is_relevant(title))
