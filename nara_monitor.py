@@ -27,6 +27,12 @@ CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 # (LOOKBACK_MINUTES: 180)을 아직 고치지 못했으므로, 남아 있는 예전
 # 환경변수에 덜이지 않도록 새 이름 NARA_LOOKBACK_MINUTES 로 읽는다.
 LOOKBACK_MINUTES = int(os.getenv("NARA_LOOKBACK_MINUTES", "1440"))
+
+# 알림 허용 시간대(KST): 기본 08:00 이상 ~ 22:00 미만
+# 환경변수 NARA_NOTIFY_START_HOUR / NARA_NOTIFY_END_HOUR 로 조정할 수 있다.
+NOTIFY_START_HOUR = int(os.getenv("NARA_NOTIFY_START_HOUR", "8"))
+NOTIFY_END_HOUR = int(os.getenv("NARA_NOTIFY_END_HOUR", "22"))
+
 SEEN_FILE = Path("seen_ids.json")
 
 TIMEOUT = 35
@@ -225,6 +231,11 @@ def log(message):
 
 def now_kst():
     return datetime.now(KST)
+
+
+def is_within_notify_hours(now, start_hour=NOTIFY_START_HOUR, end_hour=NOTIFY_END_HOUR):
+    """KST 기준 알림 허용 시간대(시작 시각 이상, 종료 시각 미만)인지 판정한다."""
+    return start_hour <= now.hour < end_hour
 
 
 def clean_text(value):
@@ -771,7 +782,20 @@ def build_message(notice):
 def main():
     log("=" * 65)
     log("[시작] 나라장터 용역 모니터링")
-    log(f"[현재시간] {now_kst().isoformat()}")
+    current = now_kst()
+    log(f"[현재시간] {current.isoformat()}")
+
+    if not is_within_notify_hours(current):
+        allowed_hours = (
+            f"{NOTIFY_START_HOUR:02d}:00~{NOTIFY_END_HOUR:02d}:00 KST"
+        )
+        log(
+            f"[건너뜀] 알림 허용 시간({allowed_hours}) 외라 "
+            "조회·발송을 건너뜁니다."
+        )
+        log("=" * 65)
+        return
+
     log(
         f"[조회범위] 최근 {LOOKBACK_MINUTES}분 "
         f"(최대 {MAX_PAGES}페이지 × {PAGE_SIZE}건)"

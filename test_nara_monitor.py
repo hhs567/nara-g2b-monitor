@@ -1,11 +1,27 @@
+import io
 import unittest
+from contextlib import redirect_stdout
+from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
+import nara_monitor
 from nara_monitor import (
     is_excluded,
     is_relevant,
+    is_within_notify_hours,
     mask_keyword_noise,
     normalize_key,
 )
+
+
+KST = ZoneInfo("Asia/Seoul")
+
+
+def kst_datetime(hour, minute):
+    return datetime(2026, 12, 23, hour, minute, tzinfo=KST)
 
 
 class TestKeywordNoiseMasking(unittest.TestCase):
@@ -290,6 +306,78 @@ class TestPrespecImpactAssessmentExclusion(unittest.TestCase):
             with self.subTest(title=title):
                 self.assertFalse(is_excluded(normalize_key(title)))
                 self.assertTrue(is_relevant(title))
+
+
+class TestNotifyHours(unittest.TestCase):
+    """KST 기준 알림 허용 시간대(08:00 이상 ~ 22:00 미만)를 확인한다."""
+
+    BOUNDARY_CASES = [
+        (7, 59, False),
+        (8, 0, True),
+        (21, 59, True),
+        (22, 0, False),
+        (0, 0, False),
+        (4, 9, False),
+    ]
+
+    def test_default_notify_hour_boundaries(self):
+        for hour, minute, expected in self.BOUNDARY_CASES:
+            with self.subTest(hour=hour, minute=minute):
+                self.assertEqual(
+                    is_within_notify_hours(kst_datetime(hour, minute)),
+                    expected,
+                )
+
+    def test_custom_notify_hours(self):
+        self.assertFalse(
+            is_within_notify_hours(kst_datetime(9, 0), start_hour=10, end_hour=18)
+        )
+        self.assertTrue(
+            is_within_notify_hours(kst_datetime(10, 0), start_hour=10, end_hour=18)
+        )
+        self.assertTrue(
+            is_within_notify_hours(kst_datetime(17, 59), start_hour=10, end_hour=18)
+        )
+        self.assertFalse(
+            is_within_notify_hours(kst_datetime(18, 0), start_hour=10, end_hour=18)
+        )
+
+    def test_outside_hours_skips_without_api_or_touching_seen(self):
+        with TemporaryDirectory() as tmpdir:
+            seen_path = Path(tmpdir) / "seen_ids.json"
+            original = '["existing-id"]\n'
+            seen_path.write_text(original, encoding="utf-8")
+            output = io.StringIO()
+
+            with (
+                patch.object(
+                    nara_monitor,
+                    "now_kst",
+                    return_value=kst_datetime(4, 9),
+                ),
+                patch.object(nara_monitor, "SEEN_FILE", seen_path),
+                patch.object(
+                    nara_monitor,
+                    "request_api",
+                    side_effect=AssertionError("API를 호출하면 안 됩니다."),
+                ),
+                patch.object(
+                    nara_monitor,
+                    "send_telegram",
+                    side_effect=AssertionError("텔레그램으로 발송하면 안 됩니다."),
+                ),
+                redirect_stdout(output),
+            ):
+                result = nara_monitor.main()
+
+            self.assertIsNone(result)
+            self.assertEqual(seen_path.read_text(encoding="utf-8"), original)
+            log_text = output.getvalue()
+            self.assertIn("2026-12-23T04:09:00+09:00", log_text)
+            self.assertIn(
+                "알림 허용 시간(08:00~22:00 KST) 외라 조회·발송을 건너뜁니다.",
+                log_text,
+            )
 
 
 if __name__ == "__main__":
